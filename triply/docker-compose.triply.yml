@@ -1,0 +1,42 @@
+# Triply Links: Kutt (upstream image, unmodified) + Redis, SQLite on a named volume.
+# Usage (from the repo root or this folder):
+#   docker compose -f triply/docker-compose.triply.yml --env-file triply/.env.triply up -d
+# Set TRIPLY_LINKS_TAG to a pushed image tag to skip the local build; KUTT_PORT is the host port (default 3300).
+services:
+  kutt:
+    image: ghcr.io/tripitaca-inc/triply-links:${TRIPLY_LINKS_TAG:-triply-dev}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.triply
+    environment:
+      DB_FILENAME: /var/lib/kutt/data.sqlite
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "${KUTT_PORT:-3300}:3000"
+    volumes:
+      - kutt_sqlite:/var/lib/kutt
+      - kutt_custom:/kutt/custom
+      - ./backups:/backups
+    depends_on:
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/v2/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    expose:
+      - "6379"
+volumes:
+  kutt_sqlite:
+  kutt_custom:
