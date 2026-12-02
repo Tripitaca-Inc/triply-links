@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { cleanEnv, num, str, bool } = require("envalid");
+const { cleanEnv, num, str, bool, makeValidator } = require("envalid");
 const { readFileSync } = require("node:fs");
 
 const supportedDBClients = [
@@ -21,6 +21,22 @@ if (process.env.JWT_SECRET === "") {
   delete process.env.JWT_SECRET;
 }
 
+// TRUST_PROXY: true or false as before, or the number of proxies in front of
+// the app. A number makes Express take the client IP that many hops from the
+// right of X-Forwarded-For; true takes the left-most entry, which the client
+// can set. 0 is the same as false.
+const trustProxy = makeValidator(input => {
+  if (typeof input === "boolean") return input;
+  const value = String(input).trim().toLowerCase();
+  if (/^\d+$/.test(value)) {
+    const hops = parseInt(value, 10);
+    return hops === 0 ? false : hops;
+  }
+  if (value === "true" || value === "t") return true;
+  if (value === "false" || value === "f") return false;
+  throw new Error(`Invalid TRUST_PROXY: "${input}". Use true, false or a hop count such as 1.`);
+});
+
 // if is started with the --production argument, then set NODE_ENV to production
 if (process.argv.includes("--production")) {
   process.env.NODE_ENV = "production";
@@ -30,9 +46,9 @@ const spec = {
   PORT: num({ default: 3000 }),
   SITE_NAME: str({ example: "Kutt", default: "Kutt" }),
   DEFAULT_DOMAIN: str({ example: "kutt.to", default: "localhost:3000" }),
-  LINK_LENGTH: num({ default: 6 }),
+  LINK_LENGTH: num({ default: 10 }),
   LINK_CUSTOM_ALPHABET: str({ default: "abcdefghkmnpqrstuvwxyzABCDEFGHKLMNPQRSTUVWXYZ23456789" }),
-  TRUST_PROXY: bool({ default: true }),
+  TRUST_PROXY: trustProxy({ default: true }),
   DB_CLIENT: str({ choices: supportedDBClients, default: "better-sqlite3" }),
   DB_FILENAME: str({ default: "db/data" }),
   DB_HOST: str({ default: "localhost" }),
@@ -71,6 +87,8 @@ const spec = {
   OIDC_EMAIL_CLAIM: str({ default: "email" }),
   OIDC_BUTTON_TEXT: str({ default: "Log in with OIDC" }),
   ENABLE_RATE_LIMIT: bool({ default: false }),
+  LINK_MISS_LIMIT: num({ default: 20 }),
+  LINK_MISS_WINDOW_SECONDS: num({ default: 600 }),
   REPORT_EMAIL: str({ default: "" }),
   CONTACT_EMAIL: str({ default: "" }),
   NODE_APP_INSTANCE: num({ default: 0 }),

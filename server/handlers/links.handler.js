@@ -480,6 +480,7 @@ async function redirect(req, res, next) {
   // 3. When no link, if has domain redirect to domain's homepage
   // otherwise redirect to 404
   if (!link) {
+    res.locals.linkNotFound = true; // counted by helpers.linkMissLimit
     return res.redirect(domain?.homepage || "/404");
   }
 

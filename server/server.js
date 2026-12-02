@@ -31,9 +31,10 @@ require("./passport");
 const app = express();
 
 // this tells the express app that it's running behind a proxy server
-// and thus it should get the IP address from the proxy server
+// and thus it should get the IP address from the proxy server.
+// TRUST_PROXY is true (left-most X-Forwarded-For entry) or a hop count.
 if (env.TRUST_PROXY) {
-  app.set("trust proxy", true);
+  app.set("trust proxy", env.TRUST_PROXY);
 }
 
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -79,7 +80,8 @@ app.use("/api/v2", routes.api);
 app.use("/api", routes.api);
 
 // finally, redirect the short link to the target
-app.get("/:id", asyncHandler(links.redirect));
+// (lookups of codes that don't exist are rate limited per client IP)
+app.get("/:id", asyncHandler(helpers.linkMissLimit()), asyncHandler(links.redirect));
 
 // 404 pages that don't exist
 app.get("*", renders.notFound);
