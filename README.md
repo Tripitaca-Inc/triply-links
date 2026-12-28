@@ -128,7 +128,7 @@ You can use files for each of the variables by appending `_FILE` to the name of 
 | `SERVER_CNAME_ADDRESS` | The subdomain shown to the user on the setting's page. It's only for display purposes and has no other use. | - | `custom.yoursite.com` |
 | `CUSTOM_DOMAIN_USE_HTTPS` | Use https for links with custom domain. It's on you to generate SSL certificates for those domains manually—at least on this version for now. | `false` | `true` |
 | `ENABLE_RATE_LIMIT` | Enable rate limiting for some API routes. If Redis is enabled uses Redis, otherwise, uses memory. | `false` | `true` |
-| `LINK_MISS_LIMIT` | Lookups of short links that don't exist allowed per client IP in the window. After that, the IP gets 429 on short links until the window ends. Lookups of existing links never count. If Redis is enabled uses Redis, otherwise, uses memory. Set `TRUST_PROXY` right behind a proxy. `0` turns it off. | `20` | `50` |
+| `LINK_MISS_LIMIT` | Lookups of short links that don't exist allowed per client IP in the window. After that, the IP gets 429 on short links until the window ends. Lookups of existing links never count. If Redis is enabled uses Redis, otherwise, uses memory. Set `TRUST_PROXY` right behind a proxy. `0` turns it off. It starts high because phones on one mobile network can share an address. | `100` | `200` |
 | `LINK_MISS_WINDOW_SECONDS` | The window for `LINK_MISS_LIMIT`, in seconds. | `600` | `300` |
 | `MAIL_ENABLED` | Enable emails, which are used for signup, verifying or changing email address, resetting password, and sending reports. If is disabled, all these functionalities will be disabled too. | `false` | `true` | 
 | `MAIL_HOST` | Email server host | - | `your-mail-server.com` |

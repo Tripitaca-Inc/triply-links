@@ -87,7 +87,7 @@ const spec = {
   OIDC_EMAIL_CLAIM: str({ default: "email" }),
   OIDC_BUTTON_TEXT: str({ default: "Log in with OIDC" }),
   ENABLE_RATE_LIMIT: bool({ default: false }),
-  LINK_MISS_LIMIT: num({ default: 20 }),
+  LINK_MISS_LIMIT: num({ default: 100 }),
   LINK_MISS_WINDOW_SECONDS: num({ default: 600 }),
   REPORT_EMAIL: str({ default: "" }),
   CONTACT_EMAIL: str({ default: "" }),
