@@ -11,6 +11,9 @@ on:
 
 jobs:
   dockerhub-build-push:
+    # Upstream Kutt's Docker Hub images only. Triply's image is built from
+    # triply-ecs-resources kutt/README.md, and this fork has no Docker Hub secrets.
+    if: github.repository == 'thedevs-network/kutt'
     runs-on: ubuntu-latest
     steps:
       -
