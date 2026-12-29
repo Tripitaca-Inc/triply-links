@@ -1,6 +1,7 @@
 const { RedisStore: RateLimitRedisStore } = require("rate-limit-redis");
-const { rateLimit: expressRateLimit } = require("express-rate-limit");
+const { rateLimit: expressRateLimit, MemoryStore } = require("express-rate-limit");
 const { validationResult } = require("express-validator");
+const net = require("node:net");
 
 const { CustomError } = require("../utils");
 const query = require("../queries");
@@ -123,6 +124,90 @@ function rateLimit(params) {
   });
 }
 
+// Rate-limit key for a client IP. IPv4-mapped IPv6 counts as the IPv4 address,
+// and IPv6 is grouped by /64, since one subscriber usually holds a whole /64.
+function clientIpKey(ip) {
+  if (!ip) return "unknown";
+  if (ip.startsWith("::ffff:") && net.isIPv4(ip.slice(7))) return ip.slice(7);
+  if (!net.isIPv6(ip)) return ip;
+  const [head, tail] = ip.split("%")[0].split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const rest = tail ? tail.split(":") : [];
+    const restCount = rest.reduce((n, g) => n + (g.includes(".") ? 2 : 1), 0);
+    groups.push(...Array(8 - groups.length - restCount).fill("0"), ...rest);
+  }
+  return groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(":") + "::/64";
+}
+
+// Slows down guessing of short codes on GET /:id. Only lookups of codes that
+// don't exist count (links.redirect sets res.locals.linkNotFound); every other
+// request is uncounted again when its response ends, so real clicks never add
+// up. A client with LINK_MISS_LIMIT misses in the window gets 429 for every
+// lookup until the window ends: answering real codes would tell a guesser
+// which codes exist. Uses Redis when it's enabled, otherwise memory. If the
+// store fails, lookups go through.
+function linkMissLimit() {
+  const limit = env.LINK_MISS_LIMIT;
+  const windowMs = env.LINK_MISS_WINDOW_SECONDS * 1000;
+  if (!(limit > 0) || !(windowMs > 0)) {
+    return function(req, res, next) {
+      return next();
+    }
+  }
+
+  const store = env.REDIS_ENABLED
+    ? new RateLimitRedisStore({
+        prefix: "rl:link-miss:",
+        sendCommand: (...args) => redis.client.call(...args),
+      })
+    : new MemoryStore();
+  store.init({ windowMs });
+
+  const uncount = key => store.decrement(key).catch(error => {
+    console.error("link miss limit:", error.message);
+  });
+
+  return async function(req, res, next) {
+    const key = clientIpKey(req.ip);
+
+    let hits, resetTime;
+    try {
+      ({ totalHits: hits, resetTime } = await store.increment(key));
+    } catch (error) {
+      console.error("link miss limit:", error.message);
+      return next();
+    }
+
+    if (hits > limit) {
+      uncount(key);
+      const seconds = Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000));
+      const message = "Too many requests. Please try again in a few minutes.";
+      res.set("Retry-After", String(seconds));
+      res.status(429);
+      if (req.isHTML) {
+        return res.render("error", { title: "Too many requests", message });
+      }
+      return res.json({ error: message });
+    }
+
+    let settled = false;
+    function settle() {
+      if (settled) return;
+      settled = true;
+      if (!res.locals.linkNotFound) {
+        uncount(key);
+      } else if (hits === limit) {
+        console.warn(`link miss limit: ${key} made ${limit} misses, lookups get 429 for up to ${env.LINK_MISS_WINDOW_SECONDS}s`);
+      }
+    }
+    res.once("finish", settle);
+    res.once("close", settle);
+
+    next();
+  }
+}
+
 // redirect to create admin page if the kutt instance is ran for the first time
 async function adminSetup(req, res, next) {
   const isThereAUser = req.user || (await query.user.findAny());
@@ -136,7 +221,9 @@ async function adminSetup(req, res, next) {
 
 module.exports = {
   adminSetup,
+  clientIpKey,
   error,
+  linkMissLimit,
   parseQuery,
   rateLimit,
   verify,
